@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-fullscreen">
+<meta name="theme-color" content="#0a0a0a">
+<title>DriveSafe — Real Car Simulator</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600&display=swap');
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none}
+:root{
+  --road:#2a2a2a;--lane:#f5f5f5;--grass:#1a4a1a;--sky:#1a1a2e;
+  --dash:#0d0d0d;--chrome:#888;--leather:#1a0a05;
+  --hud:#00ff88;--warn:#ff6b00;--danger:#ff2222;
+  --glass:rgba(20,40,80,0.55);
+}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Rajdhani',sans-serif}
+
+/* ===== SCREENS ===== */
+#splashScreen,#gameScreen{position:absolute;inset:0;width:100%;height:100%}
+#splashScreen{background:linear-gradient(160deg,#0a0a12 0%,#0d1a0d 50%,#0a0a0a 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+#gameScreen{display:none;flex-direction:column}
+#gameScreen.show{display:flex}
+
+/* ===== SPLASH ===== */
+.splash-logo{font-family:'Orbitron',sans-serif;font-size:clamp(28px,8vw,52px);font-weight:900;color:#00ff88;letter-spacing:4px;text-transform:uppercase;margin-bottom:6px;text-shadow:0 0 30px rgba(0,255,136,0.4)}
+.splash-sub{font-size:clamp(11px,3vw,15px);color:#556;letter-spacing:6px;text-transform:uppercase;margin-bottom:48px}
+.splash-car-icon{width:clamp(100px,28vw,180px);height:auto;margin-bottom:40px;filter:drop-shadow(0 8px 24px rgba(0,255,136,0.25))}
+.splash-btn{background:transparent;border:2px solid #00ff88;color:#00ff88;font-family:'Orbitron',sans-serif;font-size:clamp(13px,3.5vw,18px);font-weight:700;letter-spacing:3px;padding:14px 44px;border-radius:4px;cursor:pointer;text-transform:uppercase;transition:all .2s;position:relative;overflow:hidden}
+.splash-btn::before{content:'';position:absolute;inset:0;background:#00ff88;transform:scaleX(0);transform-origin:left;transition:transform .25s;z-index:0}
+.splash-btn:active::before{transform:scaleX(1)}
+.splash-btn span{position:relative;z-index:1}
+.splash-btn:active{color:#000}
+.splash-hint{margin-top:24px;font-size:clamp(10px,2.5vw,12px);color:#334;letter-spacing:2px;text-transform:uppercase}
+
+/* ===== GAME LAYOUT ===== */
+#gameScreen{background:#000}
+#roadView{flex:1;position:relative;overflow:hidden;min-height:0}
+#roadCanvas{width:100%;height:100%;display:block}
+
+/* ===== COCKPIT OVERLAY ===== */
+#cockpit{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end}
+#cockpitSvg{width:100%;height:100%;position:absolute;inset:0}
+
+/* ===== HUD ===== */
+#hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:max(env(safe-area-inset-top,10px),10px) 12px 0;pointer-events:none;z-index:10}
+.hud-cluster{display:flex;flex-direction:column;gap:2px}
+.hud-val{font-family:'Orbitron',sans-serif;font-size:clamp(18px,5vw,28px);font-weight:700;color:#00ff88;line-height:1;text-shadow:0 0 12px rgba(0,255,136,0.6)}
+.hud-lbl{font-size:clamp(8px,2vw,10px);color:#446;letter-spacing:3px;text-transform:uppercase}
+#speedometer-ring{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+
+/* Gear indicator center */
+#gearHUD{position:absolute;top:max(env(safe-area-inset-top,8px),8px);left:50%;transform:translateX(-50%);font-family:'Orbitron',sans-serif;font-size:clamp(20px,6vw,36px);font-weight:900;color:#00ff88;background:rgba(0,0,0,0.6);border:1.5px solid rgba(0,255,136,0.3);border-radius:6px;padding:4px 16px;text-align:center;line-height:1;pointer-events:none;z-index:10}
+#gearHUD small{display:block;font-size:clamp(7px,1.8vw,9px);color:#446;letter-spacing:3px;margin-bottom:2px}
+
+/* RPM bar */
+#rpmBar{position:absolute;bottom:0;left:0;right:0;height:4px;background:rgba(0,255,136,0.15);pointer-events:none;z-index:10}
+#rpmFill{height:100%;width:15%;background:#00ff88;transition:width .1s,background .1s;border-radius:0 2px 2px 0}
+
+/* Instructor */
+#instrBox{position:absolute;top:max(env(safe-area-inset-top,50px),50px);left:50%;transform:translateX(-50%);background:rgba(0,20,10,0.88);border:1px solid rgba(0,255,136,0.35);border-radius:8px;padding:6px 14px;font-size:clamp(10px,2.8vw,13px);color:#00dd77;white-space:nowrap;pointer-events:none;z-index:11;transition:opacity .5s;font-weight:600;letter-spacing:.5px}
+
+/* Warnings */
+#warnBox{position:absolute;top:max(env(safe-area-inset-top,48px),48px);right:10px;display:flex;flex-direction:column;gap:4px;pointer-events:none;z-index:10}
+.warn-pill{font-size:clamp(8px,2vw,10px);padding:3px 8px;border-radius:4px;font-weight:600;letter-spacing:1px;transition:opacity .3s;opacity:0;text-transform:uppercase}
+.warn-pill.show{opacity:1}
+.warn-pill.orange{background:rgba(255,107,0,0.9);color:#fff}
+.warn-pill.red{background:rgba(255,34,34,0.9);color:#fff}
+.warn-pill.green{background:rgba(0,180,80,0.9);color:#fff}
+
+/* Score */
+#scoreBox{position:absolute;top:max(env(safe-area-inset-top,10px),10px);right:10px;text-align:right;pointer-events:none;z-index:10}
+
+/* ===== CONTROLS ===== */
+#controls{background:#080808;padding:8px 10px 0;flex-shrink:0;padding-bottom:max(env(safe-area-inset-bottom,8px),8px)}
+
+/* -- Steering Row -- */
+#steerRow{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px;position:relative}
+
+/* Steering wheel */
+#wheelWrap{position:relative;width:clamp(110px,30vw,150px);height:clamp(110px,30vw,150px);flex-shrink:0;cursor:grab;-webkit-user-select:none;user-select:none}
+#wheelCanvas{width:100%;height:100%;border-radius:50%;display:block}
+
+/* Mini tachometer beside wheel */
+.tach-mini{display:flex;flex-direction:column;align-items:center;gap:3px;flex:1}
+.tach-arc-wrap{position:relative;width:clamp(64px,16vw,80px);height:clamp(32px,8vw,40px)}
+#tachCanvas{width:100%;height:100%}
+.tach-rpm-lbl{font-family:'Orbitron',sans-serif;font-size:clamp(9px,2.5vw,12px);color:#00ff88;font-weight:700}
+.tach-sub{font-size:clamp(7px,1.8vw,9px);color:#334;letter-spacing:2px;text-transform:uppercase}
+
+/* Fuel / temp gauges */
+.gauge-col{display:flex;flex-direction:column;gap:8px;flex:1;align-items:center}
+.mini-gauge{display:flex;flex-direction:column;align-items:center;gap:2px}
+.mini-gauge-bar{width:clamp(36px,9vw,48px);height:5px;background:#111;border-radius:3px;overflow:hidden;border:0.5px solid #222}
+.mini-gauge-fill{height:100%;border-radius:3px;transition:width .5s}
+.mini-gauge-lbl{font-size:clamp(7px,1.8vw,9px);color:#334;letter-spacing:1px;text-transform:uppercase}
+
+/* -- Gear Shifter -- */
+#gearPanel{display:flex;gap:6px;align-items:center;justify-content:center;margin-bottom:8px}
+.g-btn{width:clamp(36px,9.5vw,50px);height:clamp(36px,9.5vw,50px);border-radius:6px;border:1.5px solid #222;background:#111;color:#556;font-family:'Orbitron',sans-serif;font-size:clamp(11px,3vw,15px);font-weight:700;cursor:pointer;transition:all .15s;position:relative}
+.g-btn.active{background:#001a08;border-color:#00ff88;color:#00ff88;box-shadow:0 0 10px rgba(0,255,136,0.25)}
+.g-btn.suggested{border-color:#ff6b00;color:#ff6b00}
+.g-btn.suggested.active{border-color:#00ff88;color:#00ff88}
+.g-btn[data-g="R"]{border-color:#3a1212;color:#ff4444}
+.g-btn[data-g="R"].active{background:#1a0000;border-color:#ff2222;color:#ff4444}
+.clutch-hold{padding:0 8px;height:clamp(36px,9.5vw,50px);border-radius:6px;border:1.5px solid #222;background:#111;color:#556;font-family:'Rajdhani',sans-serif;font-size:clamp(10px,2.5vw,13px);font-weight:600;cursor:pointer;letter-spacing:1px;text-transform:uppercase;transition:all .15s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:clamp(50px,13vw,68px)}
+.clutch-hold.on{background:#0a1200;border-color:#aaff00;color:#aaff00}
+.clutch-dot{width:6px;height:6px;border-radius:50%;background:#333;transition:background .15s}
+.clutch-hold.on .clutch-dot{background:#aaff00;box-shadow:0 0 6px #aaff00}
+
+/* -- Pedals -- */
+#pedalRow{display:flex;gap:8px;justify-content:space-between;margin-bottom:4px}
+.pedal{flex:1;border-radius:8px;border:1.5px solid #1a1a1a;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:all .1s;-webkit-user-select:none;user-select:none;height:clamp(52px,14vw,72px)}
+.pedal-icon{font-size:clamp(18px,5vw,26px);line-height:1;pointer-events:none}
+.pedal-lbl{font-size:clamp(8px,2vw,10px);letter-spacing:2px;text-transform:uppercase;font-weight:600;pointer-events:none}
+#pedalClutch{background:#0e0e08;border-color:#2a2a1a;color:#776633}
+#pedalClutch.pressed{background:#1a1a00;border-color:#aaff00;color:#aaff00}
+#pedalBrake{background:#140808;border-color:#2a1a1a;color:#884422}
+#pedalBrake.pressed{background:#2a0000;border-color:#ff4444;color:#ff6644}
+#pedalAccel{background:#081408;border-color:#1a2a1a;color:#448833}
+#pedalAccel.pressed{background:#001a00;border-color:#00ff88;color:#00ff88}
+
+/* horn / signal */
+#auxRow{display:flex;gap:8px;justify-content:center;margin-bottom:4px}
+.aux-btn{padding:6px 16px;border-radius:6px;border:1px solid #222;background:#0d0d0d;color:#445;font-size:clamp(9px,2.2vw,11px);font-weight:600;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all .1s}
+.aux-btn:active{background:#1a1a00;border-color:#aaff00;color:#aaff00}
+#sigLeft.active{border-color:#ff6b00;color:#ff6b00;background:#1a0d00}
+#sigRight.active{border-color:#ff6b00;color:#ff6b00;background:#1a0d00}
+
+/* ===== OVERLAY ===== */
+#overlay{position:absolute;inset:0;background:rgba(0,0,0,0.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:50;padding:20px}
+#overlay.hide{display:none}
+#overlayTitle{font-family:'Orbitron',sans-serif;font-size:clamp(22px,7vw,38px);font-weight:900;color:#00ff88;text-align:center;text-shadow:0 0 20px rgba(0,255,136,0.4)}
+#overlayMsg{font-size:clamp(12px,3.2vw,16px);color:#889;text-align:center;max-width:300px;line-height:1.6}
+#overlayBtn{background:transparent;border:2px solid #00ff88;color:#00ff88;font-family:'Orbitron',sans-serif;font-size:clamp(12px,3.5vw,16px);font-weight:700;letter-spacing:3px;padding:12px 36px;border-radius:4px;cursor:pointer;text-transform:uppercase}
+#overlayBtn:active{background:#00ff88;color:#000}
+.stat-row{display:flex;gap:24px;justify-content:center}
+.stat-item{text-align:center}
+.stat-num{font-family:'Orbitron',sans-serif;font-size:clamp(18px,5vw,28px);font-weight:700;color:#fff}
+.stat-lbl{font-size:clamp(8px,2vw,10px);color:#445;letter-spacing:2px;text-transform:uppercase}
+</style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splashScreen">
+  <svg class="splash-car-icon" viewBox="0 0 200 90" fill="none">
+    <rect x="30" y="40" width="140" height="38" rx="6" fill="#1a4030"/>
+    <path d="M50 40 Q60 12 90 10 L130 10 Q155 12 160 40Z" fill="#1d9e75"/>
+    <rect x="20" y="60" width="160" height="18" rx="4" fill="#0f6e56"/>
+    <circle cx="55" cy="78" r="12" fill="#111"/><circle cx="55" cy="78" r="7" fill="#333"/><circle cx="55" cy="78" r="3" fill="#555"/>
+    <circle cx="145" cy="78" r="12" fill="#111"/><circle cx="145" cy="78" r="7" fill="#333"/><circle cx="145" cy="78" r="3" fill="#555"/>
+    <rect x="62" y="14" width="32" height="22" rx="3" fill="rgba(100,200,255,0.35)" stroke="rgba(100,200,255,0.5)" stroke-width="1"/>
+    <rect x="102" y="14" width="38" height="22" rx="3" fill="rgba(100,200,255,0.35)" stroke="rgba(100,200,255,0.5)" stroke-width="1"/>
+    <rect x="22" y="60" width="18" height="8" rx="2" fill="#ffe066"/>
+    <rect x="160" y="60" width="18" height="8" rx="2" fill="#ff4444"/>
+  </svg>
+  <div class="splash-logo">DriveSafe</div>
+  <div class="splash-sub">Real Car Simulator</div>
+  <button class="splash-btn" onclick="startGame()"><span>Start Engine</span></button>
+  <div class="splash-hint">Tilt or use wheel to steer</div>
+</div>
+
+<!-- GAME -->
+<div id="gameScreen">
+  <div id="roadView">
+    <canvas id="roadCanvas"></canvas>
+
+    <!-- Cockpit SVG overlay -->
+    <svg id="cockpitSvg" viewBox="0 0 390 280" preserveAspectRatio="xMidYMax meet">
+      <!-- Dashboard base -->
+      <path d="M0 220 Q195 180 390 220 L390 280 L0 280Z" fill="#0d0d0d"/>
+      <!-- Dashboard surface -->
+      <path d="M0 228 Q195 188 390 228 L390 248 Q195 208 0 248Z" fill="#151515"/>
+      <!-- Center console bump -->
+      <path d="M145 248 Q195 238 245 248 L248 280 L142 280Z" fill="#0a0a0a"/>
+      <!-- Steering column -->
+      <path d="M180 260 L200 260 L205 280 L175 280Z" fill="#111"/>
+      <!-- A-pillars -->
+      <path d="M0 0 L0 200 Q30 190 55 170 L40 0Z" fill="#0a0a0a"/>
+      <path d="M390 0 L390 200 Q360 190 335 170 L350 0Z" fill="#0a0a0a"/>
+      <!-- Windshield frame top -->
+      <rect x="0" y="0" width="390" height="12" fill="#0a0a0a"/>
+      <!-- Rear-view mirror -->
+      <rect x="165" y="8" width="60" height="20" rx="3" fill="#111" stroke="#222" stroke-width="1"/>
+      <rect x="168" y="10" width="54" height="16" rx="2" fill="#1a2030"/>
+      <text x="195" y="22" font-family="Rajdhani" font-size="8" fill="#445" text-anchor="middle">REAR VIEW</text>
+      <!-- Speedo cluster left -->
+      <circle cx="100" cy="248" r="22" fill="#111" stroke="#222" stroke-width="1"/>
+      <text x="100" y="244" font-family="Orbitron" font-size="7" fill="#445" text-anchor="middle">km/h</text>
+      <!-- Tach cluster right -->
+      <circle cx="290" cy="248" r="22" fill="#111" stroke="#222" stroke-width="1"/>
+      <text x="290" y="244" font-family="Orbitron" font-size="7" fill="#445" text-anchor="middle">RPM</text>
+      <!-- Vent slots -->
+      <rect x="12" y="230" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+      <rect x="12" y="235" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+      <rect x="12" y="240" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+      <rect x="338" y="230" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+      <rect x="338" y="235" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+      <rect x="338" y="240" width="40" height="3" rx="1.5" fill="#1a1a1a"/>
+    </svg>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div class="hud-cluster">
+        <div class="hud-lbl">Speed</div>
+        <div class="hud-val" id="hudSpeed">0</div>
+      </div>
+      <div id="gearHUD"><small>Gear</small><span id="hudGear">N</span></div>
+      <div class="hud-cluster" style="align-items:flex-end">
+        <div class="hud-lbl">Score</div>
+        <div class="hud-val" id="hudScore">0</div>
+      </div>
+    </div>
+
+    <div id="instrBox">Hold clutch &rarr; Shift to 1st &rarr; Accelerate!</div>
+    <div id="rpmBar"><div id="rpmFill"></div></div>
+
+    <div id="warnBox">
+      <div class="warn-pill orange" id="wStall">⚠ STALLED</div>
+      <div class="warn-pill red" id="wOverspeed">⚠ OVERSPEED</div>
+      <div class="warn-pill orange" id="wClutch">CLUTCH!</div>
+      <div class="warn-pill green" id="wGear">SHIFT UP ↑</div>
+    </div>
+
+    <div id="overlay">
+      <div id="overlayTitle">Ready?</div>
+      <div id="overlayMsg">Drive your car. Avoid traffic. Obey signals. Use the steering wheel to steer and pedals to drive.</div>
+      <div class="stat-row" id="statRow" style="display:none">
+        <div class="stat-item"><div class="stat-num" id="statScore">0</div><div class="stat-lbl">Score</div></div>
+        <div class="stat-item"><div class="stat-num" id="statTop">0</div><div class="stat-lbl">Top km/h</div></div>
+        <div class="stat-item"><div class="stat-num" id="statStalls">0</div><div class="stat-lbl">Stalls</div></div>
+      </div>
+      <button id="overlayBtn" onclick="initGame()">Start Engine 🔑</button>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div id="controls">
+    <!-- Pedals -->
+    <div id="pedalRow">
+      <div class="pedal" id="pedalClutch"
+        ontouchstart="pedalDown('c',event)" ontouchend="pedalUp('c',event)" ontouchcancel="pedalUp('c',event)"
+        onmousedown="pedalDown('c',event)" onmouseup="pedalUp('c',event)">
+        <div class="pedal-icon">⬡</div>
+        <div class="pedal-lbl">Clutch</div>
+      </div>
+      <div class="pedal" id="pedalBrake"
+        ontouchstart="pedalDown('b',event)" ontouchend="pedalUp('b',event)" ontouchcancel="pedalUp('b',event)"
+        onmousedown="pedalDown('b',event)" onmouseup="pedalUp('b',event)">
+        <div class="pedal-icon">⬛</div>
+        <div class="pedal-lbl">Brake</div>
+      </div>
+      <div class="pedal" id="pedalAccel"
+        ontouchstart="pedalDown('a',event)" ontouchend="pedalUp('a',event)" ontouchcancel="pedalUp('a',event)"
+        onmousedown="pedalDown('a',event)" onmouseup="pedalUp('a',event)">
+        <div class="pedal-icon">▶▶</div>
+        <div class="pedal-lbl">Gas</div>
+      </div>
+    </div>
+
+    <!-- Gear row -->
+    <div id="gearPanel">
+      <button class="clutch-hold" id="clutchHoldBtn"
+        ontouchstart="pedalDown('c',event)" ontouchend="pedalUp('c',event)" ontouchcancel="pedalUp('c',event)"
+        onmousedown="pedalDown('c',event)" onmouseup="pedalUp('c',event)">
+        <div class="clutch-dot"></div>
+        <span>CLUTCH</span>
+      </button>
+      <button class="g-btn" data-g="R" onclick="shiftGear('R')">R</button>
+      <button class="g-btn active" data-g="N" onclick="shiftGear('N')">N</button>
+      <button class="g-btn" data-g="1" onclick="shiftGear('1')">1</button>
+      <button class="g-btn" data-g="2" onclick="shiftGear('2')">2</button>
+      <button class="g-btn" data-g="3" onclick="shiftGear('3')">3</button>
+      <button class="g-btn" data-g="4" onclick="shiftGear('4')">4</button>
+      <button class="g-btn" data-g="5" onclick="shiftGear('5')">5</button>
+      <button class="g-btn" data-g="6" onclick="shiftGear('6')">6</button>
+    </div>
+
+    <!-- Steering wheel + gauges -->
+    <div id="steerRow">
+      <div class="gauge-col">
+        <div class="mini-gauge">
+          <div class="mini-gauge-bar"><div class="mini-gauge-fill" id="fuelFill" style="width:78%;background:#00ff88"></div></div>
+          <div class="mini-gauge-lbl">Fuel</div>
+        </div>
+        <div class="mini-gauge">
+          <div class="mini-gauge-bar"><div class="mini-gauge-fill" id="tempFill" style="width:45%;background:#ff6b00"></div></div>
+          <div class="mini-gauge-lbl">Temp</div>
+        </div>
+      </div>
+
+      <div id="wheelWrap">
+        <canvas id="wheelCanvas" width="200" height="200"></canvas>
+      </div>
+
+      <div class="tach-mini">
+        <div class="tach-arc-wrap">
+          <canvas id="tachCanvas" width="120" height="60"></canvas>
+        </div>
+        <div class="tach-rpm-lbl" id="tachNum">800</div>
+        <div class="tach-sub">RPM ×100</div>
+      </div>
+    </div>
+
+    <!-- Aux -->
+    <div id="auxRow">
+      <button class="aux-btn" id="sigLeft" onclick="toggleSignal('L')">◄ Signal</button>
+      <button class="aux-btn" onclick="honk()">📯 Horn</button>
+      <button class="aux-btn" id="sigRight" onclick="toggleSignal('R')">Signal ►</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ====== CANVAS SETUP ======
+const roadCanvas = document.getElementById('roadCanvas');
+const rc = roadCanvas.getContext('2d');
+const wheelCanvas = document.getElementById('wheelCanvas');
+const wc = wheelCanvas.getContext('2d');
+const tachCanvas = document.getElementById('tachCanvas');
+const tc = tachCanvas.getContext('2d');
+
+let W, H;
+function resize() {
+  const view = document.getElementById('roadView');
+  W = view.clientWidth;
+  H = view.clientHeight;
+  roadCanvas.width = W;
+  roadCanvas.height = H;
+}
+window.addEventListener('resize', resize);
+
+// ====== GAME STATE ======
+let running = false, gameOver = false;
+let score = 0, hiScore = 0, topSpeed = 0, stallCount = 0;
+let roadOffset = 0;
+let instrTimer = 0, instrIdx = 0;
+let signalL = false, signalR = false, signalFlash = 0;
+let fuelLevel = 0.78, engineTemp = 0.45;
+let hornActive = false;
+
+const car = {
+  x: 0, y: 0, w: 36, h: 58,
+  speed: 0, steer: 0, angle: 0,
+  gear: 'N', rpm: 800,
+  clutch: false, brake: false, accel: false,
+  stalled: false, stallCooldown: 0
+};
+
+const GEAR_MAX = { '1': 25, '2': 48, '3': 75, '4': 105, '5': 140, '6': 170, 'N': 0, 'R': 15 };
+const GEAR_RPM = { '1': 2800, '2': 2400, '3': 2000, '4': 1800, '5': 1500, '6': 1300 };
+const ROAD_COLORS = ['#e63946', '#457b9d', '#e9c46a', '#f4a261', '#2a9d8f', '#a8dadc', '#6d6875', '#ff9f1c', '#cbf3f0'];
+
+let traffic = [], lights = [], trees = [], buildings = [];
+let tSpawn = 0, lSpawn = 0;
+
+// Road geometry (perspective)
+const ROAD_CENTER_X = () => W / 2;
+const HORIZON_Y = () => H * 0.38;
+const ROAD_HALF_BOTTOM = () => W * 0.45;
+const ROAD_HALF_TOP = () => W * 0.065;
+
+const instrMsgs = [
+  'Hold Clutch → Shift 1st → Release slowly!',
+  'Shift UP when RPM is high.',
+  'Check mirrors — traffic behind!',
+  'Red light ahead — brake now!',
+  'Keep centre of the road.',
+  'Use indicator before turning.',
+  'Smooth throttle prevents stalls.',
+  'Shift DOWN before slowing.',
+];
+
+// ====== ROAD DRAWING ======
+function drawSky() {
+  const sky = rc.createLinearGradient(0, 0, 0, HORIZON_Y());
+  sky.addColorStop(0, '#0a0a1a');
+  sky.addColorStop(1, '#1a1a2e');
+  rc.fillStyle = sky;
+  rc.fillRect(0, 0, W, HORIZON_Y());
+
+  // Stars
+  rc.fillStyle = 'rgba(255,255,255,0.6)';
+  for (let i = 0; i < 40; i++) {
+    const sx = (Math.sin(i * 137.5) * 0.5 + 0.5) * W;
+    const sy = (Math.sin(i * 97.3) * 0.5 + 0.5) * HORIZON_Y() * 0.85;
+    rc.fillRect(sx, sy, 1.2, 1.2);
+  }
+
+  // Moon
+  rc.beginPath();
+  rc.arc(W * 0.82, HORIZON_Y() * 0.25, 18, 0, Math.PI * 2);
+  rc.fillStyle = '#e8ddb5';
+  rc.fill();
+  rc.beginPath();
+  rc.arc(W * 0.82 + 8, HORIZON_Y() * 0.25 - 4, 14, 0, Math.PI * 2);
+  rc.fillStyle = '#1a1a2e';
+  rc.fill();
+}
+
+function drawGrass() {
+  // Left grass
+  rc.fillStyle = '#0d2b0d';
+  rc.beginPath();
+  rc.moveTo(0, HORIZON_Y());
+  rc.lineTo(ROAD_CENTER_X() - ROAD_HALF_BOTTOM(), H);
+  rc.lineTo(0, H);
+  rc.closePath();
+  rc.fill();
+  // Right grass
+  rc.beginPath();
+  rc.moveTo(W, HORIZON_Y());
+  rc.lineTo(ROAD_CENTER_X() + ROAD_HALF_BOTTOM(), H);
+  rc.lineTo(W, H);
+  rc.closePath();
+  rc.fill();
+}
+
+function perspY(depth) {
+  return HORIZON_Y() + (H - HORIZON_Y()) * depth;
+}
+function perspX(lane, depth) {
+  const cx = ROAD_CENTER_X();
+  const hw = ROAD_HALF_TOP() + (ROAD_HALF_BOTTOM() - ROAD_HALF_TOP()) * depth;
+  return cx + lane * hw;
+}
+
+function drawRoad() {
+  // Road surface
+  rc.fillStyle = '#2a2a2a';
+  rc.beginPath();
+  rc.moveTo(perspX(-1, 0), perspY(0));
+  rc.lineTo(perspX(1, 0), perspY(0));
+  rc.lineTo(perspX(1, 1), perspY(1));
+  rc.lineTo(perspX(-1, 1), perspY(1));
+  rc.closePath();
+  rc.fill();
+
+  // Road shoulder lines
+  rc.strokeStyle = '#fff';
+  rc.lineWidth = 2.5;
+  for (const side of [-1, 1]) {
+    rc.beginPath();
+    rc.moveTo(perspX(side, 0), perspY(0));
+    rc.lineTo(perspX(side, 1), perspY(1));
+    rc.stroke();
+  }
+
+  // Lane dashes (3 lanes)
+  const numDashes = 14;
+  for (const lane of [-0.33, 0, 0.33]) {
+    for (let i = 0; i < numDashes; i++) {
+      const t0 = ((i / numDashes) + roadOffset * 0.0028) % 1;
+      const t1 = ((i / numDashes + 0.04) + roadOffset * 0.0028) % 1;
+      if (t0 > 0.9) continue;
+      rc.strokeStyle = 'rgba(255,255,255,0.55)';
+      rc.lineWidth = 1.5;
+      rc.beginPath();
+      rc.moveTo(perspX(lane, t0), perspY(t0));
+      rc.lineTo(perspX(lane, t1), perspY(t1));
+      rc.stroke();
+    }
+  }
+
+  // Side markings / rumble strip
+  rc.strokeStyle = '#ffcc00';
+  rc.lineWidth = 2;
+  for (const side of [-0.92, 0.92]) {
+    rc.beginPath();
+    rc.moveTo(perspX(side, 0), perspY(0));
+    rc.lineTo(perspX(side, 1), perspY(1));
+    rc.stroke();
+  }
+}
+
+function drawTrees() {
+  trees.forEach(t => {
+    const px = perspX(t.lane * 1.25, t.depth);
+    const py = perspY(t.depth);
+    const s = 0.3 + t.depth * 0.7;
+    rc.fillStyle = '#0d2b0d';
+    rc.fillRect(px - 3 * s, py - 18 * s, 6 * s, 18 * s);
+    rc.fillStyle = t.dark ? '#1a4a1a' : '#0f3d0f';
+    rc.beginPath();
+    rc.moveTo(px, py - 38 * s);
+    rc.lineTo(px - 12 * s, py - 10 * s);
+    rc.lineTo(px + 12 * s, py - 10 * s);
+    rc.closePath();
+    rc.fill();
+  });
+}
+
+function drawBuildings() {
+  buildings.forEach(b => {
+    const px = perspX(b.lane * 1.6, b.depth);
+    const py = perspY(b.depth);
+    const s = 0.2 + b.depth * 0.6;
+    rc.fillStyle = b.color;
+    rc.fillRect(px - 14 * s, py - b.h * s, 28 * s, b.h * s);
+    rc.fillStyle = 'rgba(255,220,80,0.4)';
+    for (let wy = 1; wy < 4; wy++) for (let wx = 0; wx < 2; wx++) {
+      if (Math.random() > 0.4)
+        rc.fillRect(px + (-10 + wx * 12) * s, py - (b.h - wy * 12) * s, 6 * s, 7 * s);
+    }
+  });
+}
+
+function drawTrafficCars() {
+  traffic.forEach(t => {
+    const px = perspX(t.lane, t.depth);
+    const py = perspY(t.depth);
+    const s = 0.15 + t.depth * 0.75;
+    const cw = 28 * s, ch = 44 * s;
+    rc.fillStyle = t.color;
+    rc.beginPath();
+    rc.roundRect(px - cw / 2, py - ch, cw, ch, 3 * s);
+    rc.fill();
+    rc.fillStyle = 'rgba(100,200,255,0.35)';
+    rc.fillRect(px - cw / 2 + 2 * s, py - ch + 5 * s, cw - 4 * s, ch * 0.35);
+    rc.fillStyle = '#ff4444';
+    rc.fillRect(px - cw / 2 + 2 * s, py - 6 * s, 7 * s, 4 * s);
+    rc.fillRect(px + cw / 2 - 9 * s, py - 6 * s, 7 * s, 4 * s);
+  });
+}
+
+function drawLights() {
+  lights.forEach(lt => {
+    const px = perspX(lt.lane, lt.depth);
+    const py = perspY(lt.depth);
+    const s = 0.2 + lt.depth * 0.6;
+    rc.fillStyle = '#222';
+    rc.fillRect(px - 5 * s, py - 40 * s, 10 * s, 40 * s);
+    rc.fillStyle = '#333';
+    rc.fillRect(px - 10 * s, py - 45 * s, 20 * s, 38 * s);
+    const colors = { red: '#ff2222', yellow: '#ffcc00', green: '#00ff88' };
+    ['red', 'yellow', 'green'].forEach((c, i) => {
+      rc.beginPath();
+      rc.arc(px, py - 40 * s + (i * 12 + 6) * s, 5 * s, 0, Math.PI * 2);
+      rc.fillStyle = lt.state === c ? colors[c] : '#111';
+      rc.fill();
+    });
+  });
+}
+
+function drawPlayerCar() {
+  const cx = car.x, cy = car.y;
+  const cw = car.w, ch = car.h;
+  rc.save();
+  rc.translate(cx, cy);
+  rc.rotate(car.angle * Math.PI / 180);
+
+  // Body
+  rc.fillStyle = '#1d9e75';
+  rc.beginPath();
+  rc.roundRect(-cw / 2, -ch / 2, cw, ch, 5);
+  rc.fill();
+
+  // Roof / cabin
+  rc.fillStyle = '#0f6e56';
+  rc.beginPath();
+  rc.roundRect(-cw / 2 + 4, -ch / 2 + 8, cw - 8, ch * 0.45, 4);
+  rc.fill();
+
+  // Windscreen
+  rc.fillStyle = 'rgba(100,200,255,0.35)';
+  rc.fillRect(-cw / 2 + 5, -ch / 2 + 10, cw - 10, ch * 0.22);
+
+  // Headlights
+  rc.fillStyle = '#fffaaa';
+  rc.fillRect(-cw / 2 + 3, -ch / 2 + 2, 9, 5);
+  rc.fillRect(cw / 2 - 12, -ch / 2 + 2, 9, 5);
+
+  // Headlight glow
+  rc.fillStyle = 'rgba(255,250,170,0.18)';
+  rc.beginPath();
+  rc.ellipse(0, -ch / 2 - 12, cw * 0.6, 20, 0, 0, Math.PI * 2);
+  rc.fill();
+
+  // Tail lights
+  rc.fillStyle = '#ff4444';
+  rc.fillRect(-cw / 2 + 2, ch / 2 - 6, 8, 5);
+  rc.fillRect(cw / 2 - 10, ch / 2 - 6, 8, 5);
+
+  // Signal indicators
+  if (signalL && signalFlash < 15) {
+    rc.fillStyle = '#ff6b00';
+    rc.fillRect(-cw / 2 - 2, -ch / 4, 5, 8);
+  }
+  if (signalR && signalFlash < 15) {
+    rc.fillStyle = '#ff6b00';
+    rc.fillRect(cw / 2 - 3, -ch / 4, 5, 8);
+  }
+
+  rc.restore();
+}
+
+// ====== WHEEL DRAWING ======
+function drawSteeringWheel(angle) {
+  const size = wheelCanvas.width;
+  const cx = size / 2, cy = size / 2, r = size * 0.42;
+  wc.clearRect(0, 0, size, size);
+  wc.save();
+  wc.translate(cx, cy);
+  wc.rotate(angle * Math.PI / 180);
+
+  // Outer rim
+  wc.beginPath();
+  wc.arc(0, 0, r, 0, Math.PI * 2);
+  wc.strokeStyle = '#555';
+  wc.lineWidth = size * 0.07;
+  wc.stroke();
+
+  // Rim highlight
+  wc.beginPath();
+  wc.arc(0, 0, r, -Math.PI * 0.8, -Math.PI * 0.2);
+  wc.strokeStyle = '#888';
+  wc.lineWidth = size * 0.04;
+  wc.stroke();
+
+  // Leather grip texture (segments)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    wc.beginPath();
+    wc.arc(0, 0, r, a, a + Math.PI * 0.1);
+    wc.strokeStyle = i % 2 === 0 ? '#333' : '#444';
+    wc.lineWidth = size * 0.075;
+    wc.stroke();
+  }
+
+  // Spokes (3-spoke)
+  wc.strokeStyle = '#444';
+  wc.lineWidth = size * 0.04;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+    wc.beginPath();
+    wc.moveTo(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85);
+    wc.lineTo(Math.cos(a) * r * 0.22, Math.sin(a) * r * 0.22);
+    wc.stroke();
+  }
+
+  // Center hub
+  wc.beginPath();
+  wc.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+  wc.fillStyle = '#222';
+  wc.fill();
+  wc.strokeStyle = '#555';
+  wc.lineWidth = 2;
+  wc.stroke();
+
+  // Horn logo center
+  wc.fillStyle = '#1d9e75';
+  wc.beginPath();
+  wc.arc(0, 0, r * 0.1, 0, Math.PI * 2);
+  wc.fill();
+
+  rc.restore && rc.restore();
+  wc.restore();
+}
+
+// ====== TACHOMETER DRAWING ======
+function drawTach(rpm) {
+  const tw = tachCanvas.width, th = tachCanvas.height;
+  tc.clearRect(0, 0, tw, th);
+  const cx = tw / 2, cy = th;
+  const r = th * 0.88;
+  const startA = Math.PI, endA = 0;
+  const pct = Math.min(1, rpm / 7000);
+
+  // Background arc
+  tc.beginPath();
+  tc.arc(cx, cy, r, startA, endA);
+  tc.strokeStyle = '#1a1a1a';
+  tc.lineWidth = 8;
+  tc.stroke();
+
+  // Color zones
+  const zones = [
+    { from: 0, to: 0.6, color: '#1d9e75' },
+    { from: 0.6, to: 0.8, color: '#ff6b00' },
+    { from: 0.8, to: 1, color: '#ff2222' },
+  ];
+  zones.forEach(z => {
+    const a0 = startA + (endA - startA) * z.from;
+    const a1 = startA + (endA - startA) * z.to;
+    tc.beginPath();
+    tc.arc(cx, cy, r, a0, a1);
+    tc.strokeStyle = z.color;
+    tc.lineWidth = 5;
+    tc.globalAlpha = 0.35;
+    tc.stroke();
+    tc.globalAlpha = 1;
+  });
+
+  // Fill
+  if (pct > 0) {
+    const color = pct < 0.6 ? '#00ff88' : pct < 0.8 ? '#ff6b00' : '#ff2222';
+    tc.beginPath();
+    tc.arc(cx, cy, r, startA, startA + (endA - startA) * pct);
+    tc.strokeStyle = color;
+    tc.lineWidth = 6;
+    tc.stroke();
+  }
+
+  // Needle
+  const needleA = startA + (endA - startA) * pct;
+  tc.beginPath();
+  tc.moveTo(cx, cy);
+  tc.lineTo(cx + Math.cos(needleA) * r * 0.85, cy + Math.sin(needleA) * r * 0.85);
+  tc.strokeStyle = '#fff';
+  tc.lineWidth = 2;
+  tc.stroke();
+
+  document.getElementById('tachNum').textContent = Math.round(rpm);
+  document.getElementById('rpmFill').style.width = (pct * 100) + '%';
+  document.getElementById('rpmFill').style.background = pct < 0.6 ? '#00ff88' : pct < 0.8 ? '#ff6b00' : '#ff2222';
+}
+
+// ====== WHEEL TOUCH ======
+let wheelDrag = false, wheelStartAngle = 0, wheelAngle = 0, wheelCenterX = 0, wheelCenterY = 0;
+
+function getWheelAngle(ex, ey) {
+  const rect = wheelCanvas.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  return Math.atan2(ey - cy, ex - cx) * 180 / Math.PI;
+}
+
+wheelCanvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  wheelDrag = true;
+  wheelStartAngle = getWheelAngle(t.clientX, t.clientY) - wheelAngle;
+}, { passive: false });
+wheelCanvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!wheelDrag) return;
+  const t = e.touches[0];
+  wheelAngle = Math.max(-450, Math.min(450, getWheelAngle(t.clientX, t.clientY) - wheelStartAngle));
+}, { passive: false });
+wheelCanvas.addEventListener('touchend', e => { e.preventDefault(); wheelDrag = false; });
+
+wheelCanvas.addEventListener('mousedown', e => {
+  wheelDrag = true;
+  wheelStartAngle = getWheelAngle(e.clientX, e.clientY) - wheelAngle;
+});
+document.addEventListener('mousemove', e => {
+  if (!wheelDrag) return;
+  wheelAngle = Math.max(-450, Math.min(450, getWheelAngle(e.clientX, e.clientY) - wheelStartAngle));
+});
+document.addEventListener('mouseup', () => wheelDrag = false);
+
+// Keyboard steering
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') wheelAngle = Math.max(-360, wheelAngle - 30);
+  if (e.key === 'ArrowRight') wheelAngle = Math.min(360, wheelAngle + 30);
+  if (e.key === 'ArrowUp') car.accel = true;
+  if (e.key === 'ArrowDown') car.brake = true;
+  if (e.key === ' ') { car.clutch = true; updateClutchUI(); }
+  if (e.key === 'h') honk();
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowUp') car.accel = false;
+  if (e.key === 'ArrowDown') car.brake = false;
+  if (e.key === ' ') { car.clutch = false; updateClutchUI(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { }
+});
+
+// Device tilt
+window.addEventListener('deviceorientation', e => {
+  if (e.gamma !== null) {
+    const tilt = Math.max(-30, Math.min(30, e.gamma));
+    if (!wheelDrag) wheelAngle = tilt * 12;
+  }
+});
+
+// ====== PEDAL CONTROLS ======
+function pedalDown(p, e) {
+  if (e) e.preventDefault();
+  if (p === 'c') { car.clutch = true; updateClutchUI(); }
+  if (p === 'b') { car.brake = true; document.getElementById('pedalBrake').classList.add('pressed'); }
+  if (p === 'a') { car.accel = true; document.getElementById('pedalAccel').classList.add('pressed'); }
+}
+function pedalUp(p, e) {
+  if (e) e.preventDefault();
+  if (p === 'c') { car.clutch = false; updateClutchUI(); }
+  if (p === 'b') { car.brake = false; document.getElementById('pedalBrake').classList.remove('pressed'); }
+  if (p === 'a') { car.accel = false; document.getElementById('pedalAccel').classList.remove('pressed'); }
+}
+function updateClutchUI() {
+  document.getElementById('pedalClutch').classList.toggle('pressed', car.clutch);
+  document.getElementById('clutchHoldBtn').classList.toggle('on', car.clutch);
+}
+
+// ====== GEAR SHIFT ======
+function shiftGear(g) {
+  if (!car.clutch && g !== 'N') {
+    showInstr('Hold CLUTCH before shifting!');
+    showWarn('wClutch', 2000);
+    return;
+  }
+  const prevGear = car.gear;
+  car.gear = g;
+  document.querySelectorAll('.g-btn').forEach(b => b.classList.toggle('active', b.dataset.g === g));
+  document.getElementById('hudGear').textContent = g;
+  if (g !== 'N') showInstr('Shifted to ' + g + ' gear');
+}
+
+function updateGearSuggestion() {
+  const s = car.speed;
+  let sugg = '1';
+  if (s > 15) sugg = '2';
+  if (s > 38) sugg = '3';
+  if (s > 62) sugg = '4';
+  if (s > 95) sugg = '5';
+  if (s > 130) sugg = '6';
+  document.querySelectorAll('.g-btn').forEach(b => {
+    const isSugg = b.dataset.g === sugg && car.gear !== sugg && car.gear !== 'N' && car.gear !== 'R';
+    b.classList.toggle('suggested', isSugg && !b.classList.contains('active'));
+  });
+  document.getElementById('wGear').classList.toggle('show',
+    Number(sugg) > Number(car.gear) && car.gear !== 'N' && car.gear !== 'R');
+}
+
+// ====== SIGNALS & HORN ======
+function toggleSignal(side) {
+  if (side === 'L') { signalL = !signalL; signalR = false; }
+  else { signalR = !signalR; signalL = false; }
+  document.getElementById('sigLeft').classList.toggle('active', signalL);
+  document.getElementById('sigRight').classList.toggle('active', signalR);
+}
+function honk() {
+  showInstr('📯 Beep beep!');
+}
+
+// ====== SPAWN ======
+function spawnTrafficCar() {
+  const lanes = [-0.66, -0.22, 0.22, 0.66];
+  const lane = lanes[Math.floor(Math.random() * lanes.length)];
+  if (traffic.some(t => t.lane === lane && t.depth < 0.15)) return;
+  traffic.push({
+    lane, depth: 0, speed: 0.002 + Math.random() * 0.003,
+    color: ROAD_COLORS[Math.floor(Math.random() * ROAD_COLORS.length)]
+  });
+}
+function spawnLight() {
+  const lanes = [-0.66, 0, 0.66];
+  lights.push({
+    lane: lanes[Math.floor(Math.random() * lanes.length)],
+    depth: 0, speed: 0,
+    state: 'green', timer: 180 + Math.floor(Math.random() * 180)
+  });
+}
+function initScenery() {
+  trees = [];
+  for (let i = 0; i < 20; i++) {
+    trees.push({
+      lane: (Math.random() > 0.5 ? 1 : -1) * (1.15 + Math.random() * 0.4),
+      depth: Math.random(),
+      dark: Math.random() > 0.5
+    });
+  }
+  buildings = [];
+  for (let i = 0; i < 12; i++) {
+    buildings.push({
+      lane: (Math.random() > 0.5 ? 1 : -1) * (1.5 + Math.random() * 0.6),
+      depth: Math.random(),
+      h: 30 + Math.random() * 60,
+      color: ['#1a1a2e', '#0d1a2e', '#1a1a1a', '#12121e'][Math.floor(Math.random() * 4)]
+    });
+  }
+}
+
+// ====== PHYSICS ======
+function updatePhysics() {
+  const maxSpd = GEAR_MAX[car.gear] || 0;
+  const accelForce = 0.4, brakeForce = 0.7, drag = 0.22;
+
+  if (car.stalled) {
+    car.rpm = Math.max(0, car.rpm - 80);
+    car.speed = Math.max(0, car.speed - 1);
+    car.stallCooldown--;
+    if (car.stallCooldown <= 0) { car.stalled = false; showInstr('Engine restarted — try again!'); }
+    return;
+  }
+
+  // RPM
+  const targetRPM = car.accel && car.gear !== 'N'
+    ? (GEAR_RPM[car.gear] || 800) + car.speed * 18
+    : 800 + car.speed * 8;
+  car.rpm = car.rpm + (targetRPM - car.rpm) * 0.1;
+  car.rpm = Math.max(600, Math.min(7200, car.rpm));
+
+  // Speed
+  if (car.accel && !car.brake && car.gear !== 'N' && car.gear !== 'R') {
+    car.speed = Math.min(maxSpd, car.speed + accelForce);
+  } else if (car.gear === 'R' && car.accel) {
+    car.speed = Math.max(-GEAR_MAX['R'], car.speed - accelForce * 0.5);
+  } else if (car.brake) {
+    car.speed = car.speed > 0
+      ? Math.max(0, car.speed - brakeForce)
+      : Math.min(0, car.speed + brakeForce);
+  } else {
+    if (car.speed > 0) car.speed = Math.max(0, car.speed - drag);
+    if (car.speed < 0) car.speed = Math.min(0, car.speed + drag);
+  }
+
+  // Stall check
+  if (!car.clutch && car.gear !== 'N' && car.gear !== 'R' && car.rpm < 750 && car.speed < 3 && car.accel) {
+    car.stalled = true;
+    car.stallCooldown = 90;
+    car.speed = 0; car.rpm = 0;
+    stallCount++;
+    showInstr('⚠ Engine stalled! Wait to restart.');
+    showWarn('wStall', 2500);
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+
+  // Steering
+  const steerNorm = wheelAngle / 450;
+  if (!wheelDrag) wheelAngle *= 0.92;
+  const steerRate = 0.8 + car.speed * 0.02;
+  car.angle = steerNorm * Math.min(18, steerRate);
+
+  // Player position — side drift
+  car.x = Math.max(W * 0.15, Math.min(W * 0.85, car.x + steerNorm * car.speed * 0.18));
+
+  // Road offset (scroll)
+  roadOffset += Math.abs(car.speed) * 0.25;
+
+  // Traffic scroll
+  const scroll = (Math.abs(car.speed) + 2) * 0.001;
+  traffic.forEach(t => { t.depth += scroll + t.speed; });
+  traffic = traffic.filter(t => {
+    if (t.depth >= 0.92) {
+      // Collision check at near distance
+      const tpx = perspX(t.lane, 0.85);
+      const tpy = perspY(0.85);
+      const dist = Math.hypot(tpx - car.x, tpy - car.y);
+      if (dist < 35) { triggerCrash(); return false; }
+      return false;
+    }
+    return true;
+  });
+
+  lights.forEach(lt => {
+    lt.depth += scroll * 0.6;
+    lt.timer--;
+    if (lt.timer <= 0) {
+      if (lt.state === 'green') { lt.state = 'yellow'; lt.timer = 40; }
+      else if (lt.state === 'yellow') { lt.state = 'red'; lt.timer = 160 + Math.floor(Math.random() * 120); }
+      else { lt.state = 'green'; lt.timer = 160 + Math.floor(Math.random() * 120); }
+    }
+    if (lt.state === 'red' && lt.depth > 0.8 && car.speed > 8) {
+      showWarn('wOverspeed', 1500);
+    }
+  });
+  lights = lights.filter(lt => lt.depth < 1.05);
+
+  // Trees & buildings scroll
+  trees.forEach(t => {
+    t.depth += scroll * 0.5;
+    if (t.depth > 1) { t.depth = 0; t.lane = (Math.random() > 0.5 ? 1 : -1) * (1.15 + Math.random() * 0.4); }
+  });
+  buildings.forEach(b => {
+    b.depth += scroll * 0.3;
+    if (b.depth > 1) { b.depth = 0; b.lane = (Math.random() > 0.5 ? 1 : -1) * (1.5 + Math.random() * 0.6); }
+  });
+
+  // Signal flash
+  signalFlash = (signalFlash + 1) % 30;
+
+  // Fuel drain
+  if (car.accel && car.gear !== 'N') fuelLevel = Math.max(0, fuelLevel - 0.00006);
+  engineTemp = Math.min(1, engineTemp + (car.rpm > 3000 ? 0.00008 : -0.00004));
+  document.getElementById('fuelFill').style.width = (fuelLevel * 100) + '%';
+  document.getElementById('fuelFill').style.background = fuelLevel < 0.2 ? '#ff4444' : '#00ff88';
+  document.getElementById('tempFill').style.width = (engineTemp * 100) + '%';
+  document.getElementById('tempFill').style.background = engineTemp > 0.8 ? '#ff2222' : engineTemp > 0.6 ? '#ff6b00' : '#457b9d';
+
+  // Score
+  if (car.speed > 5) score += Math.floor(car.speed * 0.02);
+  topSpeed = Math.max(topSpeed, car.speed);
+  document.getElementById('hudScore').textContent = score;
+  document.getElementById('hudSpeed').textContent = Math.round(Math.abs(car.speed));
+  document.getElementById('wStall').classList.toggle('show', car.stalled);
+  document.getElementById('wOverspeed').classList.toggle('show', car.speed > 160);
+}
+
+// ====== WARNINGS / INSTRUCTOR ======
+const warnTimers = {};
+function showWarn(id, ms) {
+  document.getElementById(id).classList.add('show');
+  clearTimeout(warnTimers[id]);
+  warnTimers[id] = setTimeout(() => document.getElementById(id).classList.remove('show'), ms);
+}
+
+function showInstr(msg) {
+  const el = document.getElementById('instrBox');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(instrTimer);
+  instrTimer = setTimeout(() => { el.style.opacity = '0'; }, 3500);
+}
+
+function cycleInstr() {
+  showInstr(instrMsgs[instrIdx % instrMsgs.length]);
+  instrIdx++;
+}
+
+// ====== CRASH ======
+function triggerCrash() {
+  running = false;
+  if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 500]);
+  hiScore = Math.max(hiScore, score);
+  document.getElementById('overlayTitle').textContent = '💥 Crash!';
+  document.getElementById('overlayMsg').textContent = 'You collided with a vehicle. Drive safely next time!';
+  document.getElementById('statRow').style.display = 'flex';
+  document.getElementById('statScore').textContent = score;
+  document.getElementById('statTop').textContent = Math.round(topSpeed);
+  document.getElementById('statStalls').textContent = stallCount;
+  document.getElementById('overlayBtn').textContent = 'Try Again 🔑';
+  document.getElementById('overlay').classList.remove('hide');
+}
+
+// ====== MAIN LOOP ======
+let lastInstrTime = 0;
+function gameLoop(ts) {
+  if (!running) return;
+  rc.clearRect(0, 0, W, H);
+
+  drawSky();
+  drawGrass();
+  drawRoad();
+  drawBuildings();
+  drawTrees();
+  drawTrafficCars();
+  drawLights();
+  drawPlayerCar();
+
+  // Cockpit instrument needles (drawn on roadCanvas over the scene)
+  drawCockpitInstruments();
+
+  updatePhysics();
+  drawSteeringWheel(wheelAngle);
+  drawTach(car.rpm);
+  updateGearSuggestion();
+
+  // Spawn
+  tSpawn++;
+  if (tSpawn > Math.max(40, 120 - car.speed * 0.5)) { tSpawn = 0; spawnTrafficCar(); }
+  lSpawn++;
+  if (lSpawn > 400) { lSpawn = 0; spawnLight(); }
+
+  // Instructor cycle
+  if (ts - lastInstrTime > 6000) { lastInstrTime = ts; cycleInstr(); }
+
+  requestAnimationFrame(gameLoop);
+}
+
+function drawCockpitInstruments() {
+  // Mini speedometer needle on dashboard area
+  const sdx = W * 0.25, sdy = H * 0.91;
+  const sdR = H * 0.048;
+  const speedPct = Math.min(1, car.speed / 170);
+  const sA = Math.PI * 0.8 + speedPct * Math.PI * 1.4;
+
+  rc.beginPath();
+  rc.arc(sdx, sdy, sdR, Math.PI * 0.8, Math.PI * 2.2);
+  rc.strokeStyle = 'rgba(0,255,136,0.2)';
+  rc.lineWidth = 2;
+  rc.stroke();
+  if (speedPct > 0) {
+    rc.beginPath();
+    rc.arc(sdx, sdy, sdR, Math.PI * 0.8, sA);
+    rc.strokeStyle = '#00ff88';
+    rc.lineWidth = 3;
+    rc.stroke();
+  }
+  rc.beginPath();
+  rc.moveTo(sdx, sdy);
+  rc.lineTo(sdx + Math.cos(sA) * sdR * 0.85, sdy + Math.sin(sA) * sdR * 0.85);
+  rc.strokeStyle = '#fff';
+  rc.lineWidth = 1.5;
+  rc.stroke();
+  rc.fillStyle = '#00ff88';
+  rc.font = `bold ${H * 0.025}px Orbitron,monospace`;
+  rc.textAlign = 'center';
+  rc.fillText(Math.round(Math.abs(car.speed)), sdx, sdy + sdR * 0.3);
+
+  // Mini tach on dashboard
+  const tdx = W * 0.75, tdy = H * 0.91;
+  const tdR = sdR;
+  const rpmPct = Math.min(1, car.rpm / 7000);
+  const tA = Math.PI * 0.8 + rpmPct * Math.PI * 1.4;
+  rc.beginPath();
+  rc.arc(tdx, tdy, tdR, Math.PI * 0.8, Math.PI * 2.2);
+  rc.strokeStyle = 'rgba(0,255,136,0.2)';
+  rc.lineWidth = 2;
+  rc.stroke();
+  if (rpmPct > 0) {
+    rc.beginPath();
+    rc.arc(tdx, tdy, tdR, Math.PI * 0.8, tA);
+    rc.strokeStyle = rpmPct > 0.8 ? '#ff2222' : rpmPct > 0.6 ? '#ff6b00' : '#00ff88';
+    rc.lineWidth = 3;
+    rc.stroke();
+  }
+  rc.beginPath();
+  rc.moveTo(tdx, tdy);
+  rc.lineTo(tdx + Math.cos(tA) * tdR * 0.85, tdy + Math.sin(tA) * tdR * 0.85);
+  rc.strokeStyle = '#fff';
+  rc.lineWidth = 1.5;
+  rc.stroke();
+  rc.textAlign = 'center';
+  rc.fillStyle = rpmPct > 0.8 ? '#ff2222' : '#00ff88';
+  rc.font = `bold ${H * 0.022}px Orbitron,monospace`;
+  rc.fillText(Math.round(car.rpm / 100), tdx, tdy + sdR * 0.3);
+}
+
+// ====== INIT ======
+function initGame() {
+  resize();
+  document.getElementById('gameScreen').classList.add('show');
+  document.getElementById('overlay').classList.add('hide');
+  document.getElementById('splashScreen').style.display = 'none';
+
+  car.x = W / 2; car.y = H * 0.82;
+  car.speed = 0; car.rpm = 800; car.gear = 'N'; car.stalled = false;
+  car.angle = 0; wheelAngle = 0;
+  score = 0; topSpeed = 0; stallCount = 0;
+  fuelLevel = 0.78; engineTemp = 0.45;
+  traffic = []; lights = [];
+  tSpawn = 0; lSpawn = 0; instrIdx = 0;
+  running = true;
+
+  initScenery();
+  shiftGear('N');
+  showInstr('Hold CLUTCH → Shift to 1st → Give gas!');
+
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  document.getElementById('splashScreen').style.display = 'none';
+  document.getElementById('gameScreen').classList.add('show');
+  resize();
+  initGame();
+}
+
+resize();
+</script>
+</body>
+</html>
